@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LazyVLM: Dynamic Early-Exit & Complexity-Aware Inference for VLMs</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand">Lazy<span>VLM</span></a>
+      <nav class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#methodology">Methodology</a>
+        <a href="#results">Results</a>
+        <a href="#analysis">Layer Analysis</a>
+        <a href="#quickstart">Quick Start</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section id="top" class="hero">
+    <div class="container hero-inner">
+      <div class="meta-badge">Personal Research Project · 2025</div>
+      <h1>LazyVLM: Dynamic Early-Exit &amp; Complexity-Aware Inference for Vision-Language Models</h1>
+      <p class="hero-authors">
+        <strong>Ruijie Sun</strong>
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/iskjc/LazyVLM" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.757-1.333-1.757-1.09-.745.083-.73.083-.73 1.205.085 1.84 1.237 1.84 1.237 1.07 1.835 2.807 1.305 3.492.998.108-.776.418-1.305.762-1.605-2.665-.305-5.467-1.334-5.467-5.93 0-1.31.468-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23a11.52 11.52 0 0 1 3-.405c1.02.005 2.045.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.807 5.625-5.48 5.92.43.372.823 1.102.823 2.222 0 1.604-.015 2.896-.015 3.29 0 .322.216.694.825.576C20.565 21.795 24 17.298 24 12c0-6.63-5.37-12-12-12z"/>
+          </svg>
+          GitHub Repository
+        </a>
+        <a class="btn btn-secondary" href="#results">Benchmark Results</a>
+        <a class="btn btn-secondary" href="#quickstart">Quick Start</a>
+      </div>
+
+      <div class="stats-strip">
+        <div class="stat-pill">
+          <div class="stat-val">2.03×</div>
+          <div class="stat-lbl">Max E2E Speedup (LLaVA-1.5 POPE)</div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-val">63.99%</div>
+          <div class="stat-lbl">Max Decoder FLOPs Saved (Gemma-4)</div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-val">56.37%</div>
+          <div class="stat-lbl">Max DRAM Weight Reads Saved</div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-val">+4.6% / +2.3%</div>
+          <div class="stat-lbl">POPE Accuracy Gain over Full Baseline</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Teaser Figure -->
+  <section id="teaser">
+    <div class="container">
+      <div class="figure-card">
+        <div class="teaser-grid">
+          <!-- Left: System Pipeline SVG -->
+          <div class="panel-box">
+            <div class="panel-heading">
+              <span>System Architecture &amp; Lazy Projection Flow</span>
+              <span class="card-tag tag-blue" style="margin:0;">batch_size = 1</span>
+            </div>
+            <svg class="chart-svg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LazyVLM System Pipeline">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+                </marker>
+                <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+                </marker>
+                <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+                </marker>
+              </defs>
+
+              <!-- Input -->
+              <rect x="12" y="34" width="96" height="62" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+              <text x="60" y="58" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Image + Text</text>
+              <text x="60" y="75" text-anchor="middle" font-size="9.5" fill="#64748b">ViT + Embeds</text>
+
+              <line x1="108" y1="65" x2="132" y2="65" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+              <!-- Frozen Backbone Layers -->
+              <rect x="136" y="16" width="150" height="106" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+              <text x="211" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#1e3a8a">Frozen VLM Layers</text>
+              <rect x="150" y="45" width="122" height="22" rx="5" fill="#ffffff" stroke="#bfdbfe"/>
+              <text x="211" y="60" text-anchor="middle" font-size="9.5" fill="#1e40af">Layer l (e.g. L14, L19, L24)</text>
+              <rect x="150" y="75" width="122" height="34" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
+              <text x="211" y="90" text-anchor="middle" font-size="9" font-weight="600" fill="#1e3a8a">Hybrid-Attn / KV-Shared</text>
+              <text x="211" y="102" text-anchor="middle" font-size="8.5" fill="#3b82f6">Real Forward Truncation</text>
+
+              <line x1="286" y1="65" x2="314" y2="65" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+
+              <!-- BottleneckExitHead -->
+              <rect x="318" y="16" width="158" height="106" rx="10" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.5"/>
+              <text x="397" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">BottleneckExitHead</text>
+              <text x="397" y="54" text-anchor="middle" font-size="9.5" fill="#0f766e">1. RMSNorm + 4-Head Vis-Attn</text>
+              <text x="397" y="70" text-anchor="middle" font-size="9.5" fill="#0f766e">2. Residual MLP (1536 / 1024)</text>
+              <rect x="334" y="80" width="126" height="30" rx="6" fill="#ccfbf1" stroke="#2dd4bf"/>
+              <text x="397" y="94" text-anchor="middle" font-size="9.5" font-weight="700" fill="#134e4a">3. Tiny halt_gate(sg(u_l))</text>
+              <text x="397" y="105" text-anchor="middle" font-size="8.5" fill="#0f766e">P(agree) &amp; cos_same_layer</text>
+
+              <!-- Decision Diamond / Box -->
+              <line x1="397" y1="122" x2="397" y2="150" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+
+              <rect x="296" y="154" width="202" height="48" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+              <text x="397" y="174" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">Lazy Dual Gate Check</text>
+              <text x="397" y="191" text-anchor="middle" font-size="9.5" fill="#b45309">p_halt &gt;= tau_g  AND  cos_same &gt;= tau_s ?</text>
+
+              <!-- False Branch: Skip lm_head -->
+              <path d="M 296 178 L 211 178 L 211 124" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+              <rect x="14" y="146" width="180" height="58" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3"/>
+              <text x="104" y="166" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b">NO: Skip lm_head (0 DRAM)</text>
+              <text x="104" y="181" text-anchor="middle" font-size="8.8" fill="#b91c1c">Saves ~805 MB vocab read on Gemma-4</text>
+              <text x="104" y="195" text-anchor="middle" font-size="8.8" fill="#7f1d1d">Seq / Conservative 1-step Jump -&gt; l+1</text>
+
+              <!-- True Branch: Read lm_head once & Exit -->
+              <line x1="397" y1="202" x2="397" y2="232" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+              <rect x="256" y="236" width="282" height="68" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
+              <text x="397" y="256" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">YES: Project lm_head Once &amp; Exit</text>
+              <text x="397" y="273" text-anchor="middle" font-size="9.2" fill="#047857">Sample mode: cap decode at layer l*</text>
+              <text x="397" y="289" text-anchor="middle" font-size="9.2" fill="#047857">Token mode (Gemma-4 l* &gt;= 14): KV-free per-token exit</text>
+
+              <!-- Calibration Tag -->
+              <rect x="14" y="236" width="218" height="68" rx="9" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+              <text x="123" y="256" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Risk-Controlled Calibration</text>
+              <text x="123" y="272" text-anchor="middle" font-size="9" fill="#475569">Disjoint 10k unseen gate calibration</text>
+              <text x="123" y="287" text-anchor="middle" font-size="9" fill="#475569">AUROC &gt;= 0.65 filter + budget rollover</text>
+            </svg>
+          </div>
+
+          <!-- Right: Pareto Trade-off Chart -->
+          <div class="panel-box">
+            <div class="panel-heading">
+              <span>Accuracy vs. FLOPs Saved Trade-off</span>
+              <span id="paretoToggle" class="card-tag tag-teal" style="margin:0; cursor:pointer;">Gemma-4 &amp; LLaVA-1.5</span>
+            </div>
+            <svg id="paretoSvg" class="chart-svg" viewBox="0 0 480 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pareto Trade-off Chart"></svg>
+          </div>
+        </div>
+        <div class="figure-caption">
+          <strong>Key Finding: LazyVLM achieves up to 2.03× end-to-end speedup (57.9%–64.0% decoder FLOPs reduction and 52.1%–56.4% DRAM weight-read savings) while preserving lossless accuracy on MMBench (+0.1% / ±0.0%) and boosting POPE accuracy by +2.2% to +4.6% via overthinking suppression.</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Overview & Motivation -->
+  <section id="overview">
+    <div class="container">
+      <h2 class="section-title">Overview &amp; Motivation</h2>
+      <p class="section-subtitle">Why standard early-exit fails on edge VLMs—and how LazyVLM resolves both compute and DRAM bottlenecks.</p>
+
+      <div class="overview-lead">
+        Standard Vision-Language Models force every input—from trivial binary object-presence checks to multi-step spatial reasoning—through all 32–35 deep Transformer layers, incurring severe redundant computation and latency on edge hardware. However, naively attaching entropy-based exit probes creates an overlooked <strong>DRAM bandwidth bottleneck</strong>: modern edge VLMs like <code>Gemma-4-E2B-it</code> feature a 262k-token vocabulary head (<code>~805 MB</code> in <code>bf16</code>, equivalent to ~6.6 double-wide decoder layers), so probing <code>lm_head</code> at multiple intermediate layers erases memory-bandwidth savings and even slows down decoding.
+      </div>
+
+      <div class="contrib-list">
+        <div class="card">
+          <span class="card-tag tag-blue">Contribution 1</span>
+          <h3>Lazy Vocabulary Projection</h3>
+          <p>Evaluates exit readiness directly in hidden space via a lightweight <code>halt_gate</code> before reading <code>lm_head</code> weights, cutting LM probes from <code>4.91×</code> to <code>2.43×</code> on Gemma-4 MMBench and lifting DRAM savings from <code>10.29%</code> to <code>31.94%</code>.</p>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-teal">Contribution 2</span>
+          <h3>Visual-Augmented Dual Criterion</h3>
+          <p>Equips decoupled <code>BottleneckExitHead</code> modules with 4-head low-rank visual cross-attention and couples <code>halt_gate</code> confidence with same-layer cross-modal cosine alignment (<code>cos_same_layer</code>), calibrated with <code>min_auroc ≥ 0.65</code> quality gating.</p>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-amber">Contribution 3</span>
+          <h3>Hybrid-Attn &amp; KV-Free Truncation</h3>
+          <p>Aligns Gemma-4 exit checkpoints to full-attention KV-complete layers (<code>[14, 17, 19, 24, 29]</code>) and executes true <code>batch_size=1</code> forward truncation across both <code>sample</code> and KV-free <code>token</code> early-exit modes.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Methodology -->
+  <section id="methodology">
+    <div class="container">
+      <h2 class="section-title">Methodology</h2>
+      <p class="section-subtitle">Frozen-backbone adaptation combining visual-fused exit heads, lazy dual thresholding, and risk-controlled calibration.</p>
+
+      <div class="method-grid">
+        <div class="card">
+          <span class="card-tag tag-blue">Component 1</span>
+          <h3>Visual-Augmented Exit Head &amp; Gate</h3>
+          <p>Each candidate layer <em>l</em> attaches a decoupled <code>BottleneckExitHead</code>: backbone-initialized <code>RMSNorm</code>, 4-head visual cross-attention (<code>d_vis=512</code>, K/V cached during prefill), a residual bottleneck MLP (<code>1536</code> for the 2 shallowest heads, <code>1024</code> for deeper heads), and a detached <code>halt_gate</code> (<code>D → 256 → 1</code>).</p>
+          <div class="formula-box">u_l = ĥ_l + W_up · GELU(W_down · ĥ_l)<br>p_halt(l) = σ(halt_gate_l(stop_grad(u_l)))</div>
+        </div>
+
+        <div class="card">
+          <span class="card-tag tag-teal">Component 2</span>
+          <h3>Dual Confidence-Alignment &amp; AUROC Gating</h3>
+          <p>Under <code>gate_dual</code>, an exit occurs only when learned gate confidence and same-layer visual alignment (<code>cos(h_l^last, v̄_l)</code>) both clear calibrated thresholds. During calibration (<code>n=500</code>), layers with gate AUROC <code>&lt; 0.65</code> or <code>&lt; 2%</code> safe exits are disabled and 100% of unused risk budget rolls forward.</p>
+          <div class="formula-box">Exit(l) ⇔ p_halt(l) ≥ τ_g^(l) ∧ cos_same(l) ≥ τ_s^(l)<br>AUROC(l) &lt; 0.65 ⇒ τ_g^(l) = 2.0 (skipped)</div>
+        </div>
+
+        <div class="card">
+          <span class="card-tag tag-amber">Component 3</span>
+          <h3>Routing &amp; KV-Sharing Truncation</h3>
+          <p>Defaults to sequential lazy gate checking (<code>router_mode=none</code>) over active layers, plus a conservative 1-step <code>anchor_jump</code> option (never skipping the final early-exit head straight to the last layer). Supports prefill-capped <code>sample</code> mode and KV-free <code>token</code> mode (for <code>l ≥ 14</code> on Gemma-4).</p>
+          <div class="formula-box">Gemma-4: [14, 17, 19, 24, 29, 34] (36.59M)<br>LLaVA-1.5: [8, 12, 16, 20, 24, 28, 31] (115.40M)</div>
+        </div>
+      </div>
+
+      <div class="training-strip">
+        <div>
+          <h4>Stratified Self-Distillation (Stage 2a)</h4>
+          <ul>
+            <li><strong>Dataset:</strong> <code>llava_v1_5_mix665k.json</code> balanced into <code>20%</code> MCQ, <code>20%</code> Yes/No, <code>30%</code> short (≤8w), <code>30%</code> long (Gemma-4: <code>160k × 4 ep</code>; LLaVA-1.5: <code>120k × 3 ep</code>, <code>eff_bs=32</code>).</li>
+            <li><strong>Loss:</strong> Full-denominator Top-<em>K</em> KL (<code>k=2048, T=2.0</code>) + feature alignment (<code>cos + 0.1 SmoothL1</code>) + detached BCE gate loss (<code>λ_feat=1.0, λ_gate=0.5</code>), weighted <code>5.0×</code> on each turn's first answer token.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Selection &amp; Disjoint Gate Calibration (Stages 2b–2c)</h4>
+          <ul>
+            <li><strong>Checkpoint Selection:</strong> Single-backbone-pass validation on <code>ScienceQA-val + MME</code> (<code>n=500</code> each) every <code>0.5</code> epoch; both models peaked at <strong><code>ep2.5</code></strong>.</li>
+            <li><strong>Unseen Gate Fine-Tuning:</strong> Freeze <code>u_l</code> and fine-tune only <code>halt_gate</code> on <code>10,000</code> strictly disjoint <code>mix665k</code> samples (<code>lr=5e-4</code>) to eliminate training optimism bias.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Experimental Results -->
+  <section id="results">
+    <div class="container">
+      <h2 class="section-title">Experimental Results</h2>
+      <p class="section-subtitle">Held-out single-sample (<code>batch_size=1</code>) evaluation on POPE, MMBench, and GQA (<code>n=1000</code> each, dedicated RTX 3090 Ti 24GB).</p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-model-tab="gemma4">Gemma-4-E2B-it (35L, 262k vocab)</button>
+        <button class="tab-btn" data-model-tab="llava15">LLaVA-1.5-7B (32L, 32k vocab)</button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="mainResultsTable"></table>
+      </div>
+      <p class="section-subtitle" style="margin-top:-12px; font-size:0.84rem;">
+        <code>*</code> denotes calibrated exit layers filtered with <code>--min-auroc 0.65</code> (consistent across Gemma-4 MMBench and LLaVA-1.5 MMBench/GQA).
+      </p>
+
+      <h3 style="font-size:1.15rem; font-weight:700; margin: 28px 0 10px;">Concise Component Ablation (&epsilon; = 0.02)</h3>
+      <p class="section-subtitle" style="margin-bottom:14px;">Verifying Lazy <code>halt_gate</code> (DRAM savings), visual alignment (<code>cos_same_layer</code>), and <code>min_auroc ≥ 0.65</code> quality gating.</p>
+      <div class="table-wrap">
+        <table id="ablationTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Layer-Exit Analysis -->
+  <section id="analysis">
+    <div class="container">
+      <h2 class="section-title">Complexity-Adaptive Exit &amp; Bandwidth Analysis</h2>
+      <p class="section-subtitle">Visualizing how LazyVLM dynamically routes easy perception vs. compositional reasoning—and why Lazy projection rescues DRAM bandwidth.</p>
+
+      <div class="analysis-grid">
+        <div class="figure-card">
+          <div class="panel-heading">
+            <span>Exit-Layer Distribution by Task Complexity (&epsilon; = 0.02)</span>
+            <select id="distModelSelect" style="font-size:0.8rem; padding:3px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+              <option value="gemma4">Gemma-4-E2B-it</option>
+              <option value="llava15">LLaVA-1.5-7B</option>
+            </select>
+          </div>
+          <svg id="distSvg" class="chart-svg" viewBox="0 0 480 265" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#0284c7;"></span>POPE (Easy Perception)</span>
+            <span class="legend-item"><span class="swatch" style="background:#d97706;"></span>MMBench (Multi-Choice)</span>
+            <span class="legend-item"><span class="swatch" style="background:#dc2626;"></span>GQA (Compositional)</span>
+          </div>
+        </div>
+
+        <div class="figure-card">
+          <div class="panel-heading">
+            <span>DRAM Weight Savings: Eager vs. Lazy lm_head (&epsilon; = 0.02)</span>
+            <span class="card-tag tag-blue" style="margin:0;">LM Probes Annotated</span>
+          </div>
+          <svg id="dramSvg" class="chart-svg" viewBox="0 0 480 265" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#7c3aed;"></span>Eager Dual (Entropy + Cos)</span>
+            <span class="legend-item"><span class="swatch" style="background:#1d4ed8;"></span>Proposed Lazy Dual (Gate + Cos)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Start -->
+  <section id="quickstart">
+    <div class="container">
+      <h2 class="section-title">Quick Start</h2>
+      <p class="section-subtitle">Clone the repository and reproduce the v5 training, calibration, and <code>bs=1</code> evaluation pipeline.</p>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>1. Clone &amp; Configure Paths</span>
+          <button class="copy-btn" data-copy="cmd-clone">Copy</button>
+        </div>
+        <pre id="cmd-clone">git clone https://github.com/iskjc/LazyVLM.git
+cd LazyVLM
+# Edit model &amp; dataset directories in configs/default.yaml as needed</pre>
+      </div>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>2. Step-by-Step Pipeline (Train &rarr; Select &rarr; GateCal &rarr; Calibrate &rarr; Eval)</span>
+          <button class="copy-btn" data-copy="cmd-steps">Copy</button>
+        </div>
+        <pre id="cmd-steps"># Stage 2a: Stratified self-distillation (Gemma-4-E2B-it: 160k x 4ep; LLaVA-1.5: 120k x 3ep)
+python scripts/03_train_exit_heads.py --model gemma4 --num-samples 160000 --epochs 4 \
+  --shallow-bottleneck-dim 1536 --num-shallow-heads 2 --ckpt-dir outputs/checkpoints_v5/gemma4
+
+# Stage 2b-2c: Checkpoint selection (ScienceQA-val + MME) &amp; 10k unseen halt_gate calibration
+python scripts/05_select_ckpt.py --model gemma4 --ckpt-dir outputs/checkpoints_v5/gemma4 \
+  --out-best-txt outputs/checkpoints_v5/gemma4/gemma4_best_ckpt.txt
+python scripts/03_train_exit_heads.py --model gemma4 \
+  --gate-finetune-ckpt outputs/checkpoints_v5/gemma4/gemma4_heads_ep2.5.pt \
+  --gate-cal-samples 10000 --gate-cal-skip 160000 --out outputs/checkpoints_v5/gemma4/gemma4_heads_v5_best.pt
+
+# Stage 3: Per-benchmark analysis &amp; AUROC-gated risk-controlled threshold calibration
+python scripts/01_layer_analysis.py --model gemma4 --dataset mmbench --limit 500 \
+  --exit-heads outputs/checkpoints_v5/gemma4/gemma4_heads_v5_best.pt --out outputs/analysis_v5/gemma4_mmbench_cal500.json
+python scripts/04_calibrate_thresholds.py --analysis-json outputs/analysis_v5/gemma4_mmbench_cal500.json \
+  --criterion gate_dual --cos-type same_layer --min-auroc 0.65 --epsilons 0.005 0.01 0.02 0.05 --out-dir outputs/calibrated_v5/gemma4
+
+# Stage 4: Held-out single-sample (batch_size=1) real layer-truncation evaluation
+python scripts/02_eval_early_exit.py --model gemma4 --dataset mmbench --offset 500 --limit 1000 \
+  --exit-heads outputs/checkpoints_v5/gemma4/gemma4_heads_v5_best.pt \
+  --thresholds-file outputs/calibrated_v5/gemma4/thresh_gemma4_mmbench_gate_dual_same_layer_eps0.02.json \
+  --exit-mode sample --router-mode none</pre>
+      </div>
+
+      <div class="code-card">
+        <div class="code-header">
+          <span>3. Full End-to-End Slurm Run</span>
+          <button class="copy-btn" data-copy="cmd-slurm">Copy</button>
+        </div>
+        <pre id="cmd-slurm">sbatch --gres=gpu:1 slurm/run_ee_pipeline_v5.slurm gemma4 all 160000 4
+sbatch --gres=gpu:1 slurm/run_ee_pipeline_v5.slurm llava15 all 120000 3</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      LazyVLM · Ruijie Sun · Code available at <a href="https://github.com/iskjc/LazyVLM" target="_blank" rel="noopener">github.com/iskjc/LazyVLM</a>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
