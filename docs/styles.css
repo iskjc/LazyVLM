@@ -366,14 +366,80 @@ section:last-of-type {
 
 .formula-box {
   margin-top: 12px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
   border-radius: 8px;
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow-x: auto;
+}
+
+.formula-box .katex-display {
+  margin: 0.45em 0;
+}
+
+.compact-list {
+  padding-left: 18px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.compact-list li + li {
+  margin-top: 5px;
+}
+
+.math-section-box {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: var(--shadow);
+  margin-top: 20px;
+}
+
+.math-section-box h4 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loss-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.eq-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+.eq-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  margin-bottom: 6px;
+}
+
+.eq-note {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  margin-top: 4px;
 }
 
 .training-strip {
@@ -384,6 +450,7 @@ section:last-of-type {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 20px;
+  margin-top: 16px;
 }
 
 .training-strip h4 {
@@ -582,6 +649,7 @@ footer {
   .contrib-list,
   .method-grid,
   .training-strip,
+  .loss-grid,
   .analysis-grid {
     grid-template-columns: 1fr;
   }

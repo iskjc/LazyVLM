@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LazyVLM: Dynamic Early-Exit & Complexity-Aware Inference for VLMs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -197,39 +198,82 @@
         <div class="card">
           <span class="card-tag tag-blue">Component 1</span>
           <h3>Visual-Augmented Exit Head &amp; Gate</h3>
-          <p>Each candidate layer <em>l</em> attaches a decoupled <code>BottleneckExitHead</code>: backbone-initialized <code>RMSNorm</code>, 4-head visual cross-attention (<code>d_vis=512</code>, K/V cached during prefill), a residual bottleneck MLP (<code>1536</code> for the 2 shallowest heads, <code>1024</code> for deeper heads), and a detached <code>halt_gate</code> (<code>D → 256 → 1</code>).</p>
-          <div class="formula-box">u_l = ĥ_l + W_up · GELU(W_down · ĥ_l)<br>p_halt(l) = σ(halt_gate_l(stop_grad(u_l)))</div>
+          <ul class="compact-list">
+            <li><strong>Aligned Norm:</strong> $\tilde{h}_l = \text{RMSNorm}_l(h_l)$ (init from backbone norm).</li>
+            <li><strong>4-Head Visual Cross-Attn</strong> ($d_{\text{vis}}=512$, K/V cached in decode, zero-init $W_o$):
+              <div class="formula-box">$$\hat{h}_l = \tilde{h}_l + W_o\,\text{softmax}\!\left(\frac{q_l K_l^\top}{\sqrt{d_h}}\right)V_l'$$</div>
+            </li>
+            <li><strong>Residual Bottleneck MLP</strong> ($d_{\text{mid}}=1536$ for 2 shallowest heads, $1024$ deeper; zero-init $W_{\text{up}}$) &amp; <strong>Detached Halt Gate</strong> ($D \to 256 \to 1$):
+              <div class="formula-box">$$u_l = \hat{h}_l + W_{\text{up}}\,\text{GELU}(W_{\text{down}}\hat{h}_l)$$$$p_{\text{halt}}(l) = \sigma\!\big(\text{halt\_gate}_l(\text{stop\_grad}(u_l))\big)$$</div>
+            </li>
+          </ul>
         </div>
 
         <div class="card">
           <span class="card-tag tag-teal">Component 2</span>
-          <h3>Dual Confidence-Alignment &amp; AUROC Gating</h3>
-          <p>Under <code>gate_dual</code>, an exit occurs only when learned gate confidence and same-layer visual alignment (<code>cos(h_l^last, v̄_l)</code>) both clear calibrated thresholds. During calibration (<code>n=500</code>), layers with gate AUROC <code>&lt; 0.65</code> or <code>&lt; 2%</code> safe exits are disabled and 100% of unused risk budget rolls forward.</p>
-          <div class="formula-box">Exit(l) ⇔ p_halt(l) ≥ τ_g^(l) ∧ cos_same(l) ≥ τ_s^(l)<br>AUROC(l) &lt; 0.65 ⇒ τ_g^(l) = 2.0 (skipped)</div>
+          <h3>Lazy Dual Criterion &amp; AUROC Gating</h3>
+          <ul class="compact-list">
+            <li><strong>Same-Layer Visual Alignment</strong> (computed without <code>lm_head</code>):
+              <div class="formula-box">$$s_l = \cos\!\big(h_l^{\text{last}},\, \bar{v}_l\big),\quad \bar{v}_l = \frac{1}{N_{\text{vis}}}\sum_{j\in\mathcal{V}} h_l^{(j)}$$</div>
+            </li>
+            <li><strong>Lazy Exit Decision:</strong> Reads <code>lm_head</code> ($z_l = \text{lm\_head}(u_l)$) <em>only if</em> triggered:
+              <div class="formula-box">$$\text{Exit}(l) \iff p_{\text{halt}}(l) \ge \tau_g^{(l)} \;\land\; s_l \ge \tau_s^{(l)}$$</div>
+            </li>
+            <li><strong>Risk-Controlled Calibration</strong> ($n=500$): Layers with $\text{AUROC}_l &lt; 0.65$ or exit fraction $&lt; 2\%$ are disabled ($\tau_g^{(l)}=2.0$); unused error budget $\epsilon_{\text{rem}}$ rolls forward.</li>
+          </ul>
         </div>
 
         <div class="card">
           <span class="card-tag tag-amber">Component 3</span>
           <h3>Routing &amp; KV-Sharing Truncation</h3>
-          <p>Defaults to sequential lazy gate checking (<code>router_mode=none</code>) over active layers, plus a conservative 1-step <code>anchor_jump</code> option (never skipping the final early-exit head straight to the last layer). Supports prefill-capped <code>sample</code> mode and KV-free <code>token</code> mode (for <code>l ≥ 14</code> on Gemma-4).</p>
-          <div class="formula-box">Gemma-4: [14, 17, 19, 24, 29, 34] (36.59M)<br>LLaVA-1.5: [8, 12, 16, 20, 24, 28, 31] (115.40M)</div>
+          <ul class="compact-list">
+            <li><strong>Complexity Routing:</strong> Defaults to sequential lazy checking (<code>router_mode=none</code>); optional <code>anchor_jump</code> skips at most 1 layer when $\tau_g^{(l)} - p_{\text{halt}}(l) &gt; 0.30$ and never skips the final trained head onto $L_{\text{last}}$.</li>
+            <li><strong>True Layer Truncation (<code>bs=1</code>):</strong>
+              <div class="formula-box">$$\text{Sample: } l_{\text{dec}} \le l^* \quad\text{vs.}\quad \text{Token: } l_t \in \mathcal{L}_{\ge 14}$$</div>
+            </li>
+            <li><strong>Candidate Grids:</strong> Gemma-4 full-attn aligned $[14,17,19,24,29,34]$ (<code>36.59M</code>); LLaVA-1.5 $[8,12,16,20,24,28,31]$ (<code>115.40M</code>).</li>
+          </ul>
         </div>
       </div>
 
-      <div class="training-strip">
-        <div>
-          <h4>Stratified Self-Distillation (Stage 2a)</h4>
-          <ul>
-            <li><strong>Dataset:</strong> <code>llava_v1_5_mix665k.json</code> balanced into <code>20%</code> MCQ, <code>20%</code> Yes/No, <code>30%</code> short (≤8w), <code>30%</code> long (Gemma-4: <code>160k × 4 ep</code>; LLaVA-1.5: <code>120k × 3 ep</code>, <code>eff_bs=32</code>).</li>
-            <li><strong>Loss:</strong> Full-denominator Top-<em>K</em> KL (<code>k=2048, T=2.0</code>) + feature alignment (<code>cos + 0.1 SmoothL1</code>) + detached BCE gate loss (<code>λ_feat=1.0, λ_gate=0.5</code>), weighted <code>5.0×</code> on each turn's first answer token.</li>
-          </ul>
+      <!-- Training Objective & Equations -->
+      <div class="math-section-box">
+        <h4>
+          <span>Distillation Objective &amp; Gate Supervision (Stage 2a &amp; 2c)</span>
+          <span class="card-tag tag-blue" style="margin:0;">K = 2048, T = 2.0, &lambda;_feat = 1.0, &lambda;_gate = 0.5</span>
+        </h4>
+        <div class="formula-box">
+          $$\mathcal{L}_l = \mathcal{L}_{\text{KL}}^{(K)} + \lambda_{\text{feat}}\mathcal{L}_{\text{feat}} + \lambda_{\text{gate}}\mathcal{L}_{\text{gate}}, \qquad w_t = \begin{cases} 5.0 &amp; \text{first answer token} \\ 2.5 &amp; \text{tokens } 2\text{--}3 \\ 0.5 &amp; \text{turn-end token} \\ 1.0 &amp; \text{otherwise} \end{cases}, \quad \tilde{w}_t = \frac{w_t}{\bar{w}}$$
         </div>
-        <div>
-          <h4>Selection &amp; Disjoint Gate Calibration (Stages 2b–2c)</h4>
-          <ul>
-            <li><strong>Checkpoint Selection:</strong> Single-backbone-pass validation on <code>ScienceQA-val + MME</code> (<code>n=500</code> each) every <code>0.5</code> epoch; both models peaked at <strong><code>ep2.5</code></strong>.</li>
-            <li><strong>Unseen Gate Fine-Tuning:</strong> Freeze <code>u_l</code> and fine-tune only <code>halt_gate</code> on <code>10,000</code> strictly disjoint <code>mix665k</code> samples (<code>lr=5e-4</code>) to eliminate training optimism bias.</li>
-          </ul>
+        <div class="loss-grid">
+          <div class="eq-card">
+            <div class="eq-title">1. Full-Denominator Top-K KL</div>
+            $$\mathcal{L}_{\text{KL}}^{(K)} = \frac{T^2}{\sum_t \tilde{w}_t}\sum_t \tilde{w}_t \sum_{v\in \mathcal{T}_K(z_t^{\text{tea}})} p_t^{\text{tea}}(v)\log\frac{p_t^{\text{tea}}(v)}{p_t^{\text{stu}}(v)}$$
+            <div class="eq-note">where $p_t^{\text{stu}}(v) = \exp(z_{t,v}^{\text{stu}}/T) / \sum_{v'=1}^{|V|}\exp(z_{t,v'}^{\text{stu}}/T)$ normalizes over the <strong>full vocabulary</strong> (256-token chunks) to avoid tail probability drift.</div>
+          </div>
+          <div class="eq-card">
+            <div class="eq-title">2. Feature Alignment &amp; Detached Halt Gate</div>
+            $$\mathcal{L}_{\text{feat}} = \mathbb{E}_t\Big[\tilde{w}_t\big(1-\cos(u_{t,l}, u_{t,\text{tea}}) + 0.1\,\text{SmoothL1}(u_{t,l}, u_{t,\text{tea}})\big)\Big]$$
+            $$\mathcal{L}_{\text{gate}} = \mathbb{E}_t\Big[\tilde{w}_t\,\text{BCE}\big(\text{halt\_gate}_l(\text{sg}(u_{t,l})),\; \mathbb{I}[\arg\max z_{t,l} = \arg\max z_{t,\text{tea}}]\big)\Big]$$
+            <div class="eq-note"><code>sg(u)</code> prevents gate gradients from perturbing logits; <code>halt_gate</code> is re-calibrated in Stage 2c on 10k unseen samples ($\text{lr}=5\times 10^{-4}$).</div>
+          </div>
+        </div>
+
+        <div class="training-strip">
+          <div>
+            <h4>Training Schedule &amp; Data Stratification</h4>
+            <ul class="compact-list" style="margin-bottom:0;">
+              <li><strong>Balanced <code>mix665k</code>:</strong> <code>20%</code> MCQ, <code>20%</code> Yes/No, <code>30%</code> short ($\le 8$w), <code>30%</code> long; up to 3 turns, <code>max_seq_len=1024</code>.</li>
+              <li><strong>Hyperparameters:</strong> <code>AdamW</code> ($\text{lr}=10^{-3}$, weight decay $0.01$, cosine schedule with $3\%$ warmup $\to 0.02\times$ min LR, <code>eff_bs=32</code>): Gemma-4 <code>160k × 4 ep</code> (<code>bs=8</code>), LLaVA-1.5 <code>120k × 3 ep</code> (<code>bs=4</code>).</li>
+            </ul>
+          </div>
+          <div>
+            <h4>Validation Selection &amp; Unseen Calibration</h4>
+            <ul class="compact-list" style="margin-bottom:0;">
+              <li><strong>Stage 2b Selection:</strong> Single-backbone-pass validation on <code>ScienceQA-val + MME</code> ($n=500$ each) every $0.5$ epoch; both models selected <strong><code>ep2.5</code></strong>.</li>
+              <li><strong>Stage 3 Thresholding:</strong> $30\times 30$ quantile grid search for $(\tau_g^{(l)}, \tau_s^{(l)})$ under risk budget $\epsilon \in \{0.005, 0.01, 0.02, 0.05\}$ with <code>--min-auroc 0.65</code>.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -361,6 +405,21 @@ sbatch --gres=gpu:1 slurm/run_ee_pipeline_v5.slurm llava15 all 120000 3</pre>
     </div>
   </footer>
 
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.renderMathInElement) {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    });
+  </script>
   <script src="app.js"></script>
 </body>
 </html>
