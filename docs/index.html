@@ -1,9 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LazyVLM: Dynamic Early-Exit & Complexity-Aware Inference for VLMs</title>
+  <title>LazyVLM: Dynamic Early-Exit &amp; Complexity-Aware Inference for VLMs</title>
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("lazyvlm-theme"); } catch (e) {}
+      document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+    })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -12,13 +19,37 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#top" class="brand">Lazy<span>VLM</span></a>
-      <nav class="nav-links">
-        <a href="#overview">Overview</a>
-        <a href="#methodology">Methodology</a>
-        <a href="#results">Results</a>
-        <a href="#analysis">Layer Analysis</a>
-        <a href="#quickstart">Quick Start</a>
-      </nav>
+      <div class="nav-right">
+        <nav class="nav-links">
+          <a href="#overview">Overview</a>
+          <a href="#methodology">Methodology</a>
+          <a href="#results">Results</a>
+          <a href="#analysis">Layer Analysis</a>
+          <a href="#quickstart">Quick Start</a>
+        </nav>
+        <button
+          id="themeToggle"
+          class="liquid-toggle"
+          type="button"
+          role="switch"
+          aria-checked="false"
+          aria-label="Toggle dark and light mode"
+          title="Switch Dark / Light Mode"
+        >
+          <span class="liquid-thumb" aria-hidden="true"></span>
+          <span class="toggle-icon icon-moon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+            </svg>
+          </span>
+          <span class="toggle-icon icon-sun" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+          </span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -76,69 +107,69 @@
             <svg class="chart-svg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LazyVLM System Pipeline">
               <defs>
                 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+                  <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--svg-arrow)"/>
                 </marker>
                 <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+                  <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--svg-arrow-blue)"/>
                 </marker>
                 <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+                  <path d="M 0 1 L 10 5 L 0 9 z" style="fill: var(--svg-arrow-green)"/>
                 </marker>
               </defs>
 
               <!-- Input -->
-              <rect x="12" y="34" width="96" height="62" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-              <text x="60" y="58" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Image + Text</text>
-              <text x="60" y="75" text-anchor="middle" font-size="9.5" fill="#64748b">ViT + Embeds</text>
+              <rect x="12" y="34" width="96" height="62" rx="8" style="fill: var(--svg-box-bg); stroke: var(--svg-box-border)" stroke-width="1.5"/>
+              <text x="60" y="58" text-anchor="middle" font-size="11" font-weight="700" style="fill: var(--svg-title)">Image + Text</text>
+              <text x="60" y="75" text-anchor="middle" font-size="9.5" style="fill: var(--svg-sub)">ViT + Embeds</text>
 
-              <line x1="108" y1="65" x2="132" y2="65" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+              <line x1="108" y1="65" x2="132" y2="65" style="stroke: var(--svg-arrow)" stroke-width="1.6" marker-end="url(#arrow)"/>
 
               <!-- Frozen Backbone Layers -->
-              <rect x="136" y="16" width="150" height="106" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
-              <text x="211" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#1e3a8a">Frozen VLM Layers</text>
-              <rect x="150" y="45" width="122" height="22" rx="5" fill="#ffffff" stroke="#bfdbfe"/>
-              <text x="211" y="60" text-anchor="middle" font-size="9.5" fill="#1e40af">Layer l (e.g. L14, L19, L24)</text>
-              <rect x="150" y="75" width="122" height="34" rx="5" fill="#dbeafe" stroke="#93c5fd"/>
-              <text x="211" y="90" text-anchor="middle" font-size="9" font-weight="600" fill="#1e3a8a">Hybrid-Attn / KV-Shared</text>
-              <text x="211" y="102" text-anchor="middle" font-size="8.5" fill="#3b82f6">Real Forward Truncation</text>
+              <rect x="136" y="16" width="150" height="106" rx="10" style="fill: var(--svg-blue-bg); stroke: var(--svg-blue-border)" stroke-width="1.5"/>
+              <text x="211" y="36" text-anchor="middle" font-size="11" font-weight="700" style="fill: var(--svg-blue-txt)">Frozen VLM Layers</text>
+              <rect x="150" y="45" width="122" height="22" rx="5" style="fill: var(--svg-box-bg); stroke: var(--svg-blue-border)"/>
+              <text x="211" y="60" text-anchor="middle" font-size="9.5" style="fill: var(--svg-blue-txt)">Layer l (e.g. L14, L19, L24)</text>
+              <rect x="150" y="75" width="122" height="34" rx="5" style="fill: var(--svg-blue-sub); stroke: var(--svg-blue-border)"/>
+              <text x="211" y="90" text-anchor="middle" font-size="9" font-weight="600" style="fill: var(--svg-blue-txt)">Hybrid-Attn / KV-Shared</text>
+              <text x="211" y="102" text-anchor="middle" font-size="8.5" style="fill: var(--svg-arrow-blue)">Real Forward Truncation</text>
 
-              <line x1="286" y1="65" x2="314" y2="65" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+              <line x1="286" y1="65" x2="314" y2="65" style="stroke: var(--svg-arrow-blue)" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
 
               <!-- BottleneckExitHead -->
-              <rect x="318" y="16" width="158" height="106" rx="10" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.5"/>
-              <text x="397" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">BottleneckExitHead</text>
-              <text x="397" y="54" text-anchor="middle" font-size="9.5" fill="#0f766e">1. RMSNorm + 4-Head Vis-Attn</text>
-              <text x="397" y="70" text-anchor="middle" font-size="9.5" fill="#0f766e">2. Residual MLP (1536 / 1024)</text>
-              <rect x="334" y="80" width="126" height="30" rx="6" fill="#ccfbf1" stroke="#2dd4bf"/>
-              <text x="397" y="94" text-anchor="middle" font-size="9.5" font-weight="700" fill="#134e4a">3. Tiny halt_gate(sg(u_l))</text>
-              <text x="397" y="105" text-anchor="middle" font-size="8.5" fill="#0f766e">P(agree) &amp; cos_same_layer</text>
+              <rect x="318" y="16" width="158" height="106" rx="10" style="fill: var(--svg-teal-bg); stroke: var(--svg-teal-border)" stroke-width="1.5"/>
+              <text x="397" y="36" text-anchor="middle" font-size="11" font-weight="700" style="fill: var(--svg-teal-txt)">BottleneckExitHead</text>
+              <text x="397" y="54" text-anchor="middle" font-size="9.5" style="fill: var(--svg-teal-txt)">1. RMSNorm + 4-Head Vis-Attn</text>
+              <text x="397" y="70" text-anchor="middle" font-size="9.5" style="fill: var(--svg-teal-txt)">2. Residual MLP (1536 / 1024)</text>
+              <rect x="334" y="80" width="126" height="30" rx="6" style="fill: var(--svg-teal-sub); stroke: var(--svg-teal-border)"/>
+              <text x="397" y="94" text-anchor="middle" font-size="9.5" font-weight="700" style="fill: var(--svg-teal-txt)">3. Tiny halt_gate(sg(u_l))</text>
+              <text x="397" y="105" text-anchor="middle" font-size="8.5" style="fill: var(--svg-teal-txt)">P(agree) &amp; cos_same_layer</text>
 
               <!-- Decision Diamond / Box -->
-              <line x1="397" y1="122" x2="397" y2="150" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+              <line x1="397" y1="122" x2="397" y2="150" style="stroke: var(--svg-arrow-green)" stroke-width="1.8" marker-end="url(#arrow-green)"/>
 
-              <rect x="296" y="154" width="202" height="48" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
-              <text x="397" y="174" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">Lazy Dual Gate Check</text>
-              <text x="397" y="191" text-anchor="middle" font-size="9.5" fill="#b45309">p_halt &gt;= tau_g  AND  cos_same &gt;= tau_s ?</text>
+              <rect x="296" y="154" width="202" height="48" rx="8" style="fill: var(--svg-amber-bg); stroke: var(--svg-amber-border)" stroke-width="1.5"/>
+              <text x="397" y="174" text-anchor="middle" font-size="10.5" font-weight="700" style="fill: var(--svg-amber-txt)">Lazy Dual Gate Check</text>
+              <text x="397" y="191" text-anchor="middle" font-size="9.5" style="fill: var(--svg-amber-txt)">p_halt &gt;= tau_g  AND  cos_same &gt;= tau_s ?</text>
 
               <!-- False Branch: Skip lm_head -->
-              <path d="M 296 178 L 211 178 L 211 124" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-              <rect x="14" y="146" width="180" height="58" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3"/>
-              <text x="104" y="166" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b">NO: Skip lm_head (0 DRAM)</text>
-              <text x="104" y="181" text-anchor="middle" font-size="8.8" fill="#b91c1c">Saves ~805 MB vocab read on Gemma-4</text>
-              <text x="104" y="195" text-anchor="middle" font-size="8.8" fill="#7f1d1d">Seq / Conservative 1-step Jump -&gt; l+1</text>
+              <path d="M 296 178 L 211 178 L 211 124" fill="none" style="stroke: var(--svg-red-border)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+              <rect x="14" y="146" width="180" height="58" rx="8" style="fill: var(--svg-red-bg); stroke: var(--svg-red-border)" stroke-width="1.3"/>
+              <text x="104" y="166" text-anchor="middle" font-size="10" font-weight="700" style="fill: var(--svg-red-txt)">NO: Skip lm_head (0 DRAM)</text>
+              <text x="104" y="181" text-anchor="middle" font-size="8.8" style="fill: var(--svg-red-txt)">Saves ~805 MB vocab read on Gemma-4</text>
+              <text x="104" y="195" text-anchor="middle" font-size="8.8" style="fill: var(--svg-red-txt)">Seq / Conservative 1-step Jump -&gt; l+1</text>
 
               <!-- True Branch: Read lm_head once & Exit -->
-              <line x1="397" y1="202" x2="397" y2="232" stroke="#0f766e" stroke-width="1.8" marker-end="url(#arrow-green)"/>
-              <rect x="256" y="236" width="282" height="68" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
-              <text x="397" y="256" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">YES: Project lm_head Once &amp; Exit</text>
-              <text x="397" y="273" text-anchor="middle" font-size="9.2" fill="#047857">Sample mode: cap decode at layer l*</text>
-              <text x="397" y="289" text-anchor="middle" font-size="9.2" fill="#047857">Token mode (Gemma-4 l* &gt;= 14): KV-free per-token exit</text>
+              <line x1="397" y1="202" x2="397" y2="232" style="stroke: var(--svg-arrow-green)" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+              <rect x="256" y="236" width="282" height="68" rx="9" style="fill: var(--svg-green-bg); stroke: var(--svg-green-border)" stroke-width="1.6"/>
+              <text x="397" y="256" text-anchor="middle" font-size="10.5" font-weight="700" style="fill: var(--svg-green-txt)">YES: Project lm_head Once &amp; Exit</text>
+              <text x="397" y="273" text-anchor="middle" font-size="9.2" style="fill: var(--svg-green-txt)">Sample mode: cap decode at layer l*</text>
+              <text x="397" y="289" text-anchor="middle" font-size="9.2" style="fill: var(--svg-green-txt)">Token mode (Gemma-4 l* &gt;= 14): KV-free per-token exit</text>
 
               <!-- Calibration Tag -->
-              <rect x="14" y="236" width="218" height="68" rx="9" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
-              <text x="123" y="256" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Risk-Controlled Calibration</text>
-              <text x="123" y="272" text-anchor="middle" font-size="9" fill="#475569">Disjoint 10k unseen gate calibration</text>
-              <text x="123" y="287" text-anchor="middle" font-size="9" fill="#475569">AUROC &gt;= 0.65 filter + budget rollover</text>
+              <rect x="14" y="236" width="218" height="68" rx="9" style="fill: var(--svg-box-bg); stroke: var(--svg-box-border)" stroke-width="1.3"/>
+              <text x="123" y="256" text-anchor="middle" font-size="10" font-weight="700" style="fill: var(--svg-title)">Risk-Controlled Calibration</text>
+              <text x="123" y="272" text-anchor="middle" font-size="9" style="fill: var(--svg-sub)">Disjoint 10k unseen gate calibration</text>
+              <text x="123" y="287" text-anchor="middle" font-size="9" style="fill: var(--svg-sub)">AUROC &gt;= 0.65 filter + budget rollover</text>
             </svg>
           </div>
 
@@ -315,16 +346,16 @@
         <div class="figure-card">
           <div class="panel-heading">
             <span>Exit-Layer Distribution by Task Complexity (&epsilon; = 0.02)</span>
-            <select id="distModelSelect" style="font-size:0.8rem; padding:3px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+            <select id="distModelSelect">
               <option value="gemma4">Gemma-4-E2B-it</option>
               <option value="llava15">LLaVA-1.5-7B</option>
             </select>
           </div>
           <svg id="distSvg" class="chart-svg" viewBox="0 0 480 265" xmlns="http://www.w3.org/2000/svg"></svg>
           <div class="legend-row">
-            <span class="legend-item"><span class="swatch" style="background:#0284c7;"></span>POPE (Easy Perception)</span>
-            <span class="legend-item"><span class="swatch" style="background:#d97706;"></span>MMBench (Multi-Choice)</span>
-            <span class="legend-item"><span class="swatch" style="background:#dc2626;"></span>GQA (Compositional)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--svg-s1);"></span>POPE (Easy Perception)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--svg-s2);"></span>MMBench (Multi-Choice)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--svg-s3);"></span>GQA (Compositional)</span>
           </div>
         </div>
 
@@ -335,8 +366,8 @@
           </div>
           <svg id="dramSvg" class="chart-svg" viewBox="0 0 480 265" xmlns="http://www.w3.org/2000/svg"></svg>
           <div class="legend-row">
-            <span class="legend-item"><span class="swatch" style="background:#7c3aed;"></span>Eager Dual (Entropy + Cos)</span>
-            <span class="legend-item"><span class="swatch" style="background:#1d4ed8;"></span>Proposed Lazy Dual (Gate + Cos)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--svg-eager);"></span>Eager Dual (Entropy + Cos)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--svg-lazy);"></span>Proposed Lazy Dual (Gate + Cos)</span>
           </div>
         </div>
       </div>
