@@ -1,0 +1,48 @@
+models:
+  gemma4: /s/models/gemma-4-E2B-it
+  llava15: /s/models/llava-series/llava-1.5-7b-hf
+  qwen2vl: /s/models/Qwen2-VL-7B-Instruct
+
+datasets:
+  pope: /s/datasets/POPE/Full
+  mmbench: /s/datasets/mmbench/mmbench_dev_20230712.tsv
+  gqa_parquet: /s/datasets/GQA_eval/testdev_balanced_instructions/testdev-00000-of-00001.parquet
+  gqa_images: /s/datasets/gqa/images/images
+  mme: /s/datasets/MME/data
+  scienceqa: /s/datasets/ScienceQA/ScienceQA-IMG
+  textvqa: /s/datasets/TextVQA_eval/data
+  coco_caption: /s/datasets/COCO_Caption/data
+  mmvet: /s/datasets/mm-vet
+  llava_instruct_json: /s/datasets/LLaVA-Instruct-150K/llava_v1_5_mix665k.json
+  llava_instruct_150k_json: /s/datasets/LLaVA-Instruct-150K/llava_instruct_150k.json
+  coco_train2017: /s/datasets/MSCOCO2017/train2017
+  data_root: /s/datasets
+
+early_exit:
+  # Gemma-4 v5: hybrid-attention-aligned grid [14, 17, 19, 24, 29, 34]
+  # Keeps ultra-early L14/L17 while aligning mid/deep exits to Full-Attention layers (14, 19, 24, 29, 34)
+  candidate_layers:
+    gemma4: [14, 17, 19, 24, 29, 34]
+    llava15: [8, 12, 16, 20, 24, 28, 31]
+    qwen2vl: [7, 11, 15, 19, 23, 27]
+  router:
+    mode: none                 # none (sequential lazy gate, default) | static | anchor_jump (conservative 1-step)
+    anchor_layer:
+      gemma4: 14               # First KV-complete full_attention layer (saves ~70% decoder FLOPs on exit)
+      llava15: 12
+      qwen2vl: 11
+    delta_near: 0.08           # H - tau_h <= delta_near -> step +1 candidate
+    delta_far: 0.22            # kept for compatibility (anchor_jump caps skip at 1 and never skips onto last_layer)
+    gate_near: 0.30            # tau_g - p_halt <= gate_near -> step +1; > gate_near -> skip at most 1 (never onto L34)
+    gate_far: 0.60
+    alpha_img: 0.5
+    max_text_words: 64
+    low_thresh: 0.35
+    high_thresh: 0.65
+  criteria:
+    mode: gate_dual            # gate_dual (lazy lm_head) | gate_only | dual | entropy_only
+    tau_g: 0.70
+    tau_h: 0.15
+    tau_s: 0.25
+    entropy_type: norm
+    cos_type: same_layer       # same_layer (fast & stable) | attn_layer | proj_global
